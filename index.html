@@ -20,7 +20,7 @@ small{opacity:.7}.bar{height:6px;background:var(--card);border-radius:3px}.bar i
 .sel{border-color:var(--ac)!important}.tag{font-size:.8rem;color:var(--ac)}.rv{border-top:1px solid #8884;margin-top:16px;padding-top:6px}
 </style></head><body>
 <h1>QCM DNS : R3.03</h1>
-<nav><button onclick="home()">Accueil</button><button onclick="levels()">Niveaux</button><button onclick="confs()">Configs TD et TP</button><button onclick="errPage()">Mes erreurs (<span id="ne">0</span>)</button></nav>
+<nav><button onclick="home()">Accueil</button><button onclick="exam()">Examen</button><button onclick="levels()">Niveaux</button><button onclick="confs()">Configs TD et TP</button><button onclick="errPage()">Mes erreurs (<span id="ne">0</span>)</button></nav>
 <div id="app"></div>
 <script src="facts.js"></script>
 <script src="configs.js"></script>
@@ -68,11 +68,13 @@ function confs(){
   `<button class="p" onclick="runConf(-1)">Toutes les configurations à la suite</button>`);
 }
 function runConf(k){run((k<0?CF:[CF[k]]).flatMap(c=>c.qs.map(p=>cq(c,p))))}
-function run(L){if(!L.length)return;Q=L;i=0;score=0;R=[];show()}
+let EX=0,TI,DL;
+function run(L,ex){if(!L.length)return;clearInterval(TI);EX=!!ex;Q=L;i=0;score=0;R=[];if(EX){DL=Date.now()+3600000;TI=setInterval(tick,1000)}show()}
+function tick(){const s=Math.max(0,Math.round((DL-Date.now())/1000)),t=document.getElementById("tm");if(t)t.textContent="⏱ "+Math.floor(s/60)+":"+String(s%60).padStart(2,"0");if(!s)end()}
 let S=[];
 function show(){
   const x=Q[i];S=[];
-  $(`<small>Question ${i+1}/${Q.length} · score ${score}</small><div class="bar"><i style="width:${i/Q.length*100}%"></i></div>
+  $(`<small>Question ${i+1}/${Q.length} · ${EX?'<span id="tm"></span>':'score '+score}</small><div class="bar"><i style="width:${i/Q.length*100}%"></i></div>
   <div class="tag">${esc(x.s)}</div>${x.code?`<pre>${esc(x.code)}</pre>`:''}
   <div class="q">${esc(x.q)}</div>${x.m?'<small>Plusieurs réponses possibles : coche-les toutes.</small>':''}
   ${x.o.map((t,k)=>`<button class="o" onclick="${x.m?`tog(${k},this)`:`pick(${k})`}">${esc(t)}</button>`).join('')}${x.m?'<button class="p" id="vb" onclick="pick()">Valider</button>':''}<div id="fb"></div>`);
@@ -80,7 +82,7 @@ function show(){
 function tog(k,b){const j=S.indexOf(k);j<0?S.push(k):S.splice(j,1);b.classList.toggle('sel')}
 function pick(k){
   const x=Q[i],p=x.m?S.slice():k;if(x.m&&!p.length)return;
-  const g=isOk(x,p);
+  const g=isOk(x,p);if(EX){R.push({x,pick:p});if(g)score++;save(x,!g,p);return next()}
   document.querySelectorAll('.o').forEach((e,j)=>{e.disabled=true;e.classList.remove('sel');if(isC(x,j))e.classList.add('ok');else if(isP(x,p,j))e.classList.add('ko')});
   const vb=document.getElementById('vb');if(vb)vb.remove();
   R.push({x,pick:p});if(g)score++;save(x,!g,p);
@@ -88,9 +90,9 @@ function pick(k){
   <button class="p" onclick="next()">${i+1<Q.length?'Suivante':'Résultat'}</button>`;
 }
 function next(){i++;i<Q.length?show():end()}
-function end(){
+function end(){clearInterval(TI);
   const bad=R.filter(r=>!isOk(r.x,r.pick)).length;
-  $(`<h2>${score}/${Q.length}</h2><p>${bad?bad+' erreur(s) enregistrée(s) dans « Mes erreurs ».':'Aucune erreur.'}</p>
+  $(`<h2>${score}/${Q.length}${EX?" · note "+(score/Q.length*20).toFixed(1)+"/20":""}</h2><p>${bad?bad+' erreur(s) enregistrée(s) dans « Mes erreurs ».':'Aucune erreur.'}</p>
   ${bad?'<button class="p" onclick="review(R,1)">Revoir mes erreurs</button> ':''}<button onclick="review(R,0)">Tout revoir</button> <button onclick="levels()">Autre niveau</button>`);
 }
 function review(L,only){
@@ -108,14 +110,21 @@ function errPage(){
   d.innerHTML=`<button class="p" onclick="run(sh(E.map(x=>({...x}))))">Refaire mes erreurs (${E.length})</button> <button onclick="E=[];try{localStorage.dnsErr='[]'}catch(e){}nE();errPage()">Effacer</button>`+d.innerHTML;
 }
 const QS=QUESTIONS.trim().split('\n').filter(Boolean).map(l=>{const p=l.split('|');return{lv:p[0],s:p[1],code:p[2].replace(/\\n/g,'\n'),q:p[3],c:p[4].split(';'),w:p.slice(5,-1),e:p[p.length-1]}});
-function qq(p){const o=sh([...p.c,...p.w]),m=p.c.length>1;return{s:`${p.s} · ${p.lv=='I'?'Intermédiaire':'Difficile'}`,code:p.code,q:p.q,o,m,a:m?p.c.map(t=>o.indexOf(t)):o.indexOf(p.c[0]),e:p.e}}
+function qq(p){const o=sh([...p.c,...p.w]),m=p.c.length>1;return{s:`${p.s} · ${p.lv=='I'?'Intermédiaire':p.lv=='P'?'Piège':'Difficile'}`,code:p.code,q:p.q,o,m,a:m?p.c.map(t=>o.indexOf(t)):o.indexOf(p.c[0]),e:p.e}}
 function levels(){
   const c=l=>QS.filter(q=>l.includes(q.lv)).length;
   $(`<p>Facile : définitions. Intermédiaire : cas courts et calculs. Difficile : erreurs à trouver, lecture de dig, scénarios et réponses multiples.</p>
+  <button class="p" style="width:100%;margin-bottom:8px" onclick="exam()">Mode examen : 50 questions, 60 min, correction à la fin</button>
   <button class="o" onclick="home()">Facile : ${F.length*3} questions de cours</button>
   <button class="o" onclick="lv('I')">Intermédiaire : ${c('I')} questions</button>
-  <button class="o" onclick="lv('DM')">Difficile : ${c('DM')} questions</button>`);
+  <button class="o" onclick="lv('DMP')">Difficile et pièges : ${c('DMP')} questions</button>`);
 }
 function lv(l){run(sh(QS.filter(q=>l.includes(q.lv)).map(qq)))}
+function exam(){
+  const N=(a,n)=>sh(a).slice(0,n),by=l=>QS.filter(q=>l.includes(q.lv));
+  const cf=N(CF,5).flatMap(c=>{const ids=new Set(N([...c.qs.keys()],3));return c.qs.filter((_,k)=>ids.has(k)).map(p=>cq(c,p))});
+  const L=[...cf,...N(F,12).map(f=>sh(build(f))[0]),...N(by('I'),7).map(qq),...N(by('D'),6).map(qq),...N(by('M'),4).map(qq),...N(by('P'),6).map(qq)];
+  run(sh(L),1);
+}
 nE();levels();
 </script></body></html>
