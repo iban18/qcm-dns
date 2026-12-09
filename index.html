@@ -17,13 +17,14 @@ button.p{background:var(--ac);color:#fff;border:0}
 .q{font-weight:600;margin:14px 0}.ex{background:var(--card);padding:10px;border-radius:8px;margin:10px 0}
 pre{background:var(--card);padding:10px;border-radius:8px;overflow-x:auto;font-size:.85rem}
 small{opacity:.7}.bar{height:6px;background:var(--card);border-radius:3px}.bar i{display:block;height:6px;background:var(--ac);border-radius:3px}
-.tag{font-size:.8rem;color:var(--ac)}.rv{border-top:1px solid #8884;margin-top:16px;padding-top:6px}
+.sel{border-color:var(--ac)!important}.tag{font-size:.8rem;color:var(--ac)}.rv{border-top:1px solid #8884;margin-top:16px;padding-top:6px}
 </style></head><body>
 <h1>QCM DNS : R3.03</h1>
-<nav><button onclick="home()">Accueil</button><button onclick="confs()">Configs TD et TP</button><button onclick="errPage()">Mes erreurs (<span id="ne">0</span>)</button></nav>
+<nav><button onclick="home()">Accueil</button><button onclick="levels()">Niveaux</button><button onclick="confs()">Configs TD et TP</button><button onclick="errPage()">Mes erreurs (<span id="ne">0</span>)</button></nav>
 <div id="app"></div>
 <script src="facts.js"></script>
 <script src="configs.js"></script>
+<script src="questions.js"></script>
 <script>
 const F=FACTS.trim().split('\n').map(l=>{const[s,c,t,d]=l.split('|');return{s,c,t,d}});
 const CF=[];CONFIGS.trim().split('\n').forEach(l=>{
@@ -34,8 +35,10 @@ const sh=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
 const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
 const $=h=>document.getElementById('app').innerHTML=h;
 let E=[];try{E=JSON.parse(localStorage.dnsErr||'[]')}catch(e){}
-const key=x=>x.q+'|'+x.o[x.a];
-function save(x,bad,k){E=E.filter(y=>key(y)!==key(x));if(bad)E.push({...x,pick:k});try{localStorage.dnsErr=JSON.stringify(E)}catch(e){}nE()}
+const keyOf=x=>x.q+(x.code||"").length+JSON.stringify(x.a);
+const isOk=(x,p)=>x.m?(p.length===x.a.length&&x.a.every(k=>p.includes(k))):p===x.a;
+const isC=(x,k)=>x.m?x.a.includes(k):k===x.a,isP=(x,p,k)=>x.m?p.includes(k):k===p;
+function save(x,bad,p){E=E.filter(y=>keyOf(y)!==keyOf(x));if(bad)E.push({...x,pick:p});try{localStorage.dnsErr=JSON.stringify(E)}catch(e){}nE()}
 function nE(){document.getElementById('ne').textContent=E.length}
 function near(f,k){return sh(F.filter(g=>g.c===f.c&&g!==f).sort((a,b)=>Math.abs(a[k].length-f[k].length)-Math.abs(b[k].length-f[k].length)).slice(0,6)).slice(0,3)}
 function build(f){
@@ -66,41 +69,53 @@ function confs(){
 }
 function runConf(k){run((k<0?CF:[CF[k]]).flatMap(c=>c.qs.map(p=>cq(c,p))))}
 function run(L){if(!L.length)return;Q=L;i=0;score=0;R=[];show()}
+let S=[];
 function show(){
-  const x=Q[i];
+  const x=Q[i];S=[];
   $(`<small>Question ${i+1}/${Q.length} · score ${score}</small><div class="bar"><i style="width:${i/Q.length*100}%"></i></div>
   <div class="tag">${esc(x.s)}</div>${x.code?`<pre>${esc(x.code)}</pre>`:''}
-  <div class="q">${esc(x.q)}</div>${x.o.map((t,k)=>`<button class="o" onclick="pick(${k})">${esc(t)}</button>`).join('')}<div id="fb"></div>`);
+  <div class="q">${esc(x.q)}</div>${x.m?'<small>Plusieurs réponses possibles : coche-les toutes.</small>':''}
+  ${x.o.map((t,k)=>`<button class="o" onclick="${x.m?`tog(${k},this)`:`pick(${k})`}">${esc(t)}</button>`).join('')}${x.m?'<button class="p" id="vb" onclick="pick()">Valider</button>':''}<div id="fb"></div>`);
 }
+function tog(k,b){const j=S.indexOf(k);j<0?S.push(k):S.splice(j,1);b.classList.toggle('sel')}
 function pick(k){
-  const x=Q[i],b=document.querySelectorAll('.o');
-  b.forEach((e,j)=>{e.disabled=true;if(j===x.a)e.classList.add('ok')});
-  R.push({x,pick:k});
-  if(k===x.a){score++;save(x,0)}else{b[k].classList.add('ko');save(x,1,k)}
-  document.getElementById('fb').innerHTML=`<div class="ex"><b>${k===x.a?'Bonne réponse.':'Mauvaise réponse.'}</b> ${esc(x.e)}</div>
+  const x=Q[i],p=x.m?S.slice():k;if(x.m&&!p.length)return;
+  const g=isOk(x,p);
+  document.querySelectorAll('.o').forEach((e,j)=>{e.disabled=true;e.classList.remove('sel');if(isC(x,j))e.classList.add('ok');else if(isP(x,p,j))e.classList.add('ko')});
+  const vb=document.getElementById('vb');if(vb)vb.remove();
+  R.push({x,pick:p});if(g)score++;save(x,!g,p);
+  document.getElementById('fb').innerHTML=`<div class="ex"><b>${g?'Bonne réponse.':'Mauvaise réponse.'}</b> ${esc(x.e)}</div>
   <button class="p" onclick="next()">${i+1<Q.length?'Suivante':'Résultat'}</button>`;
 }
 function next(){i++;i<Q.length?show():end()}
 function end(){
-  const bad=R.filter(r=>r.pick!==r.x.a).length;
+  const bad=R.filter(r=>!isOk(r.x,r.pick)).length;
   $(`<h2>${score}/${Q.length}</h2><p>${bad?bad+' erreur(s) enregistrée(s) dans « Mes erreurs ».':'Aucune erreur.'}</p>
-  ${bad?'<button class="p" onclick="review(R,1)">Revoir mes erreurs</button> ':''}<button onclick="review(R,0)">Tout revoir</button> <button onclick="home()">Recommencer</button>`);
+  ${bad?'<button class="p" onclick="review(R,1)">Revoir mes erreurs</button> ':''}<button onclick="review(R,0)">Tout revoir</button> <button onclick="levels()">Autre niveau</button>`);
 }
 function review(L,only){
-  const l=L.filter(r=>!only||r.pick!==r.x.a);
+  window.RL=L;const l=L.filter(r=>!only||!isOk(r.x,r.pick));
   $(`<button onclick="review(RL,${only?0:1})">${only?'Afficher toutes les questions':'Afficher les erreurs seulement'}</button>
   <p><span class="opt ok" style="display:inline-block;width:auto">Vert : bonne réponse</span> <span class="opt ko" style="display:inline-block;width:auto">Rouge : ta réponse fausse</span></p>`+
   (l.length?l.map(r=>{const x=r.x;return`<div class="rv"><div class="tag">${esc(x.s)}</div>${x.code?`<pre>${esc(x.code)}</pre>`:''}<div class="q">${esc(x.q)}</div>
-  ${x.o.map((t,k)=>`<div class="opt ${k===x.a?'ok':k===r.pick?'ko':''}">${k===x.a?'✔ ':k===r.pick?'✘ ':''}${esc(t)}</div>`).join('')}
-  <div class="ex">${esc(x.e)}</div></div>`}).join(''):'<p>Rien à afficher.</p>')+`<p><button onclick="home()">Retour</button></p>`);
-  window.RL=L;
+  ${x.o.map((t,k)=>{const c=isC(x,k),p=isP(x,r.pick,k);return`<div class="opt ${c?'ok':p?'ko':''}">${c?'✔ ':p?'✘ ':''}${esc(t)}</div>`}).join('')}
+  <div class="ex">${esc(x.e)}</div></div>`}).join(''):'<p>Rien à afficher.</p>')+`<p><button onclick="levels()">Retour</button></p>`);
 }
 function errPage(){
-  if(!E.length)return $('<p>Aucune erreur enregistrée. Les questions ratées apparaissent ici, et disparaissent quand tu y réponds juste.</p>');
-  const L=E.map(x=>({x,pick:x.pick}));
-  $(`<button class="p" onclick="run(sh(E.map(x=>({...x}))))">Refaire mes erreurs (${E.length})</button>
-  <button onclick="E=[];try{localStorage.dnsErr='[]'}catch(e){}nE();errPage()">Effacer</button>`);
-  const d=document.getElementById('app');const t=d.innerHTML;review(L,0);d.innerHTML=t+d.innerHTML;
+  if(!E.length)return $('<p>Aucune erreur enregistrée. Les questions ratées apparaissent ici et disparaissent quand tu y réponds juste.</p>');
+  review(E.map(x=>({x,pick:x.pick})),0);
+  const d=document.getElementById('app');
+  d.innerHTML=`<button class="p" onclick="run(sh(E.map(x=>({...x}))))">Refaire mes erreurs (${E.length})</button> <button onclick="E=[];try{localStorage.dnsErr='[]'}catch(e){}nE();errPage()">Effacer</button>`+d.innerHTML;
 }
-nE();home();
+const QS=QUESTIONS.trim().split('\n').filter(Boolean).map(l=>{const p=l.split('|');return{lv:p[0],s:p[1],code:p[2].replace(/\\n/g,'\n'),q:p[3],c:p[4].split(';'),w:p.slice(5,-1),e:p[p.length-1]}});
+function qq(p){const o=sh([...p.c,...p.w]),m=p.c.length>1;return{s:`${p.s} · ${p.lv=='I'?'Intermédiaire':'Difficile'}`,code:p.code,q:p.q,o,m,a:m?p.c.map(t=>o.indexOf(t)):o.indexOf(p.c[0]),e:p.e}}
+function levels(){
+  const c=l=>QS.filter(q=>l.includes(q.lv)).length;
+  $(`<p>Facile : définitions. Intermédiaire : cas courts et calculs. Difficile : erreurs à trouver, lecture de dig, scénarios et réponses multiples.</p>
+  <button class="o" onclick="home()">Facile : ${F.length*3} questions de cours</button>
+  <button class="o" onclick="lv('I')">Intermédiaire : ${c('I')} questions</button>
+  <button class="o" onclick="lv('DM')">Difficile : ${c('DM')} questions</button>`);
+}
+function lv(l){run(sh(QS.filter(q=>l.includes(q.lv)).map(qq)))}
+nE();levels();
 </script></body></html>
