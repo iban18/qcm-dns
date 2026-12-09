@@ -2,38 +2,54 @@
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>QCM DNS R3.03</title>
+<link rel="icon" href="data:,">
 <style>
 :root{--bg:#fff;--fg:#1c1c1c;--card:#f1f3f5;--ac:#2563eb;--ok:#16a34a;--ko:#dc2626}
 @media(prefers-color-scheme:dark){:root{--bg:#15171a;--fg:#e8e8e8;--card:#23262b;--ac:#60a5fa;--ok:#4ade80;--ko:#f87171}}
-body{font:16px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:720px;margin:auto;padding:16px}
-h1{font-size:1.4rem}select,button{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid #8884;background:var(--card);color:var(--fg)}
+body{font:16px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:760px;margin:auto;padding:16px}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}nav button{flex:1}
+select,button{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid #8884;background:var(--card);color:var(--fg);cursor:pointer}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.row select{flex:1;min-width:140px}
-button.o{display:block;width:100%;text-align:left;margin:8px 0;cursor:pointer}
-button.p{background:var(--ac);color:#fff;border:0;cursor:pointer}
-.ok{outline:2px solid var(--ok)}.ko{outline:2px solid var(--ko)}
+button.o,.opt{display:block;width:100%;text-align:left;margin:8px 0;box-sizing:border-box}
+.opt{padding:10px 12px;border-radius:8px;background:var(--card);border:2px solid transparent}
+button.p{background:var(--ac);color:#fff;border:0}
+.ok{background:#16a34a33!important;border-color:var(--ok)!important}.ko{background:#dc262633!important;border-color:var(--ko)!important}
 .q{font-weight:600;margin:14px 0}.ex{background:var(--card);padding:10px;border-radius:8px;margin:10px 0}
+pre{background:var(--card);padding:10px;border-radius:8px;overflow-x:auto;font-size:.85rem}
 small{opacity:.7}.bar{height:6px;background:var(--card);border-radius:3px}.bar i{display:block;height:6px;background:var(--ac);border-radius:3px}
+.tag{font-size:.8rem;color:var(--ac)}.rv{border-top:1px solid #8884;margin-top:16px;padding-top:6px}
 </style></head><body>
 <h1>QCM DNS : R3.03</h1>
+<nav><button onclick="home()">Accueil</button><button onclick="confs()">Configs TD et TP</button><button onclick="errPage()">Mes erreurs (<span id="ne">0</span>)</button></nav>
 <div id="app"></div>
 <script src="facts.js"></script>
+<script src="configs.js"></script>
 <script>
 const F=FACTS.trim().split('\n').map(l=>{const[s,c,t,d]=l.split('|');return{s,c,t,d}});
+const CF=[];CONFIGS.trim().split('\n').forEach(l=>{
+  if(l[0]=='§'){const[s,t]=l.slice(1).split('|');CF.push({s,t,code:[],qs:[]})}
+  else if(l[0]=='?'){const p=l.slice(1).split('|');CF[CF.length-1].qs.push({q:p[0],c:p.slice(1,5),e:p[5]||''})}
+  else if(CF.length)CF[CF.length-1].code.push(l)});
 const sh=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
 const $=h=>document.getElementById('app').innerHTML=h;
+let E=[];try{E=JSON.parse(localStorage.dnsErr||'[]')}catch(e){}
+const key=x=>x.q+'|'+x.o[x.a];
+function save(x,bad,k){E=E.filter(y=>key(y)!==key(x));if(bad)E.push({...x,pick:k});try{localStorage.dnsErr=JSON.stringify(E)}catch(e){}nE()}
+function nE(){document.getElementById('ne').textContent=E.length}
 function near(f,k){return sh(F.filter(g=>g.c===f.c&&g!==f).sort((a,b)=>Math.abs(a[k].length-f[k].length)-Math.abs(b[k].length-f[k].length)).slice(0,6)).slice(0,3)}
 function build(f){
-  const o1=sh([f,...near(f,'d')]),o2=sh([f,...near(f,'t')]);
-  const g=sh(F.filter(x=>x.c===f.c&&x!==f))[0],ok=Math.random()<.5;
+  const o1=sh([f,...near(f,'d')]),o2=sh([f,...near(f,'t')]),g=sh(F.filter(x=>x.c===f.c&&x!==f))[0],ok=Math.random()<.5,e=`${f.t} : ${f.d}`,s=`${f.s} · ${f.c}`;
   return[
-    {q:`À quoi correspond « ${f.t} » ?`,o:o1.map(x=>x.d),a:o1.indexOf(f),f},
-    {q:`Quel terme correspond à : ${f.d} ?`,o:o2.map(x=>x.t),a:o2.indexOf(f),f},
-    {q:`Vrai ou faux : « ${f.t} » : ${ok?f.d:g.d}`,o:['Vrai','Faux'],a:ok?0:1,f}];
+    {s,e,q:`Dans le cours, que désigne ou à quoi sert « ${f.t} » ?`,o:o1.map(x=>x.d),a:o1.indexOf(f)},
+    {s,e,q:`Quel terme correspond à cette définition ? « ${f.d} »`,o:o2.map(x=>x.t),a:o2.indexOf(f)},
+    {s,e,q:`Cette affirmation est-elle exacte ? « ${f.t} » : ${ok?f.d:g.d}`,o:['Vrai','Faux'],a:ok?0:1}];
 }
-let Q,i,score,errs;
+function cq(c,p){const o=sh(p.c);return{s:`${c.s} · ${c.t}`,code:c.code.join('\n').trim(),q:p.q,o,a:o.indexOf(p.c[0]),e:p.e||p.c[0]}}
+let Q,i,score,R;
 function home(){
   const cats=[...new Set(F.map(f=>f.c))];
-  $(`<p>${F.length*3} questions tirées du CM, du TD et du TP. Choisis une source, une catégorie, puis lance.</p>
+  $(`<p>${F.length*3} questions de cours + ${CF.reduce((n,c)=>n+c.qs.length,0)} questions sur des configurations. Filtre puis lance.</p>
   <div class="row"><select id="s"><option value="">Toutes les sources</option><option>CM</option><option>TD</option><option>TP</option></select>
   <select id="c"><option value="">Toutes les catégories</option>${cats.map(c=>`<option>${c}</option>`).join('')}</select>
   <select id="n"><option>10</option><option selected>20</option><option>50</option><option>100</option><option value="9999">Toutes</option></select></div>
@@ -41,25 +57,50 @@ function home(){
 }
 function start(){
   const s=document.getElementById('s').value,c=document.getElementById('c').value,n=+document.getElementById('n').value;
-  Q=sh(F.filter(f=>(!s||f.s===s)&&(!c||f.c===c)).flatMap(build)).slice(0,n);
-  if(!Q.length)return;i=0;score=0;errs=[];show();
+  run(sh(F.filter(f=>(!s||f.s===s)&&(!c||f.c===c)).flatMap(build)).slice(0,n));
 }
+function confs(){
+  $(`<p>Chaque configuration est suivie de plusieurs questions dans l'ordre, pour la comprendre ligne par ligne.</p>`+
+  CF.map((c,k)=>`<button class="o" onclick="runConf(${k})"><span class="tag">${c.s}</span> ${esc(c.t)} <small>(${c.qs.length} questions)</small></button>`).join('')+
+  `<button class="p" onclick="runConf(-1)">Toutes les configurations à la suite</button>`);
+}
+function runConf(k){run((k<0?CF:[CF[k]]).flatMap(c=>c.qs.map(p=>cq(c,p))))}
+function run(L){if(!L.length)return;Q=L;i=0;score=0;R=[];show()}
 function show(){
   const x=Q[i];
   $(`<small>Question ${i+1}/${Q.length} · score ${score}</small><div class="bar"><i style="width:${i/Q.length*100}%"></i></div>
-  <div class="q">${x.q}</div>${x.o.map((t,k)=>`<button class="o" onclick="pick(${k})">${t}</button>`).join('')}<div id="fb"></div>`);
+  <div class="tag">${esc(x.s)}</div>${x.code?`<pre>${esc(x.code)}</pre>`:''}
+  <div class="q">${esc(x.q)}</div>${x.o.map((t,k)=>`<button class="o" onclick="pick(${k})">${esc(t)}</button>`).join('')}<div id="fb"></div>`);
 }
 function pick(k){
   const x=Q[i],b=document.querySelectorAll('.o');
   b.forEach((e,j)=>{e.disabled=true;if(j===x.a)e.classList.add('ok')});
-  if(k===x.a)score++;else{b[k].classList.add('ko');errs.push(x)}
-  document.getElementById('fb').innerHTML=`<div class="ex"><b>${x.f.t}</b> : ${x.f.d}<br><small>${x.f.s} · ${x.f.c}</small></div>
+  R.push({x,pick:k});
+  if(k===x.a){score++;save(x,0)}else{b[k].classList.add('ko');save(x,1,k)}
+  document.getElementById('fb').innerHTML=`<div class="ex"><b>${k===x.a?'Bonne réponse.':'Mauvaise réponse.'}</b> ${esc(x.e)}</div>
   <button class="p" onclick="next()">${i+1<Q.length?'Suivante':'Résultat'}</button>`;
 }
 function next(){i++;i<Q.length?show():end()}
 function end(){
-  $(`<h2>${score}/${Q.length}</h2>${errs.length?'<p>À revoir :</p>'+errs.map(x=>`<div class="ex"><b>${x.f.t}</b> : ${x.f.d}</div>`).join(''):'<p>Aucune erreur.</p>'}
-  <button class="p" onclick="home()">Recommencer</button>`);
+  const bad=R.filter(r=>r.pick!==r.x.a).length;
+  $(`<h2>${score}/${Q.length}</h2><p>${bad?bad+' erreur(s) enregistrée(s) dans « Mes erreurs ».':'Aucune erreur.'}</p>
+  ${bad?'<button class="p" onclick="review(R,1)">Revoir mes erreurs</button> ':''}<button onclick="review(R,0)">Tout revoir</button> <button onclick="home()">Recommencer</button>`);
 }
-home();
+function review(L,only){
+  const l=L.filter(r=>!only||r.pick!==r.x.a);
+  $(`<button onclick="review(RL,${only?0:1})">${only?'Afficher toutes les questions':'Afficher les erreurs seulement'}</button>
+  <p><span class="opt ok" style="display:inline-block;width:auto">Vert : bonne réponse</span> <span class="opt ko" style="display:inline-block;width:auto">Rouge : ta réponse fausse</span></p>`+
+  (l.length?l.map(r=>{const x=r.x;return`<div class="rv"><div class="tag">${esc(x.s)}</div>${x.code?`<pre>${esc(x.code)}</pre>`:''}<div class="q">${esc(x.q)}</div>
+  ${x.o.map((t,k)=>`<div class="opt ${k===x.a?'ok':k===r.pick?'ko':''}">${k===x.a?'✔ ':k===r.pick?'✘ ':''}${esc(t)}</div>`).join('')}
+  <div class="ex">${esc(x.e)}</div></div>`}).join(''):'<p>Rien à afficher.</p>')+`<p><button onclick="home()">Retour</button></p>`);
+  window.RL=L;
+}
+function errPage(){
+  if(!E.length)return $('<p>Aucune erreur enregistrée. Les questions ratées apparaissent ici, et disparaissent quand tu y réponds juste.</p>');
+  const L=E.map(x=>({x,pick:x.pick}));
+  $(`<button class="p" onclick="run(sh(E.map(x=>({...x}))))">Refaire mes erreurs (${E.length})</button>
+  <button onclick="E=[];try{localStorage.dnsErr='[]'}catch(e){}nE();errPage()">Effacer</button>`);
+  const d=document.getElementById('app');const t=d.innerHTML;review(L,0);d.innerHTML=t+d.innerHTML;
+}
+nE();home();
 </script></body></html>
